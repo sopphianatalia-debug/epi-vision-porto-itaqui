@@ -54,7 +54,7 @@ case "${1:-}" in
       ok=0; for _ in $(seq 1 40); do curl -fs "http://127.0.0.1:$p/health" >/dev/null 2>&1 && { ok=1; break; }; sleep 0.5; done
       [ $ok = 1 ] && echo "  OK   $n (porta $p)" || echo "  FALHOU $n — veja $LOGS/$n.log"
     done
-    echo; echo "Usuário (uma vez):  cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli create-user --username ana --name \"Ana\" --role SUPERVISOR"
+    echo; echo "Usuário (uma vez):  cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli create-user --username ana --name \"Ana\" --role SUPERVISOR --sectors PIER_BORDO"
     echo; echo "Câmera:  EPI_PIPELINE_SEND_EVIDENCE=true EPI_PIPELINE_INCIDENT_SERVICE_KEY=\$INC_SERVICE_KEY python epi_integration/scripts/run_camera_demo.py --source 0"
     ;;
   stop)
