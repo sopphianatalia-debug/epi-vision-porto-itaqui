@@ -54,6 +54,28 @@ e os padrões do código (0,80) foram feitos para o mock. Há DOIS limiares: `EP
 dependem de mais voluntários e condições (luz, distância, capacete/óculos). Validado em teste local com 2 voluntários: cadastro,
 reconhecimento sem confusão, incidente aberto com nome (supervisor) e só código (operador).
 
+**Medição de calibração (02/12/2026; 1 voluntária, webcam do Mac, sem capacete; `--testar` por condição):**
+
+| Condição | Resultado | Similaridade | Confiança |
+|---|---|---|---|
+| De frente, perto | MATCHED | 0,758 | 0,462 |
+| Rosto virado (~30°) | MATCHED | 0,732 | 0,405 |
+| Cabeça baixa | MATCHED | 0,735 | 0,411 |
+| Luz fraca / sombra | LOW_CONFIDENCE | 0,710 | 0,355 |
+| ~2 m de distância | LOW_CONFIDENCE | 0,601 | 0,113 |
+
+Como ler: a confiança é `(similaridade − 0,55) / 0,45` vezes um fator de separação entre pessoas cadastradas
+(`epi_identity/app/recognition/matching.py`); com pessoas bem diferentes o fator vale 1, então confiança 0,40 ≈ similaridade 0,73.
+A mesma pessoa ficou em 0,60–0,76 de similaridade; outra pessoa deu 0,11 no teste anterior. Ou seja, o limite de similaridade (0,55)
+separa bem e o de confiança (0,40) corta reconhecimentos legítimos (luz fraca e distância). Com 0,40 a câmera reconheceu 3 de 5
+condições, duas delas com folga menor que 0,015.
+
+**Hipótese a validar (NÃO aplicada; os padrões do código continuam 0,80 e os 0,40 acima continuam só para teste local):** uma faixa de
+0,20–0,25 (similaridade ≈ 0,64–0,66) aceitaria as 4 primeiras condições e deixaria a de 2 m de fora. Limites da medição: uma pessoa só,
+sem capacete, sem rostos parecidos (parentes) e fora da câmera real do porto. A falha é no lado seguro (`LOW_CONFIDENCE` vira
+`INDETERMINATE`, sem incidente), mas reduz a cobertura à distância ou com luz ruim. Falta decidir: valores finais dos dois limiares,
+distância máxima de uso e posição da câmera.
+
 Atenção: com o modo real, a biometria de demonstração é recusada (esperado) e o rosto precisa ser cadastrado no passo 3.
 
 ## 4c. Quem vê o quê (login por papel)
@@ -62,7 +84,9 @@ Atenção: com o modo real, a biometria de demonstração é recusada (esperado)
   `cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli set-scope --username ana --sectors PIER_BORDO`
   (o setor tem que ser o mesmo escrito no cadastro do funcionário, ex.: `PIER_BORDO`; maiúsculas/minúsculas não importam)
 - **Funcionário:** `cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli create-user --username joao --name "Voluntario 2" --role FUNCIONARIO --employee-code FUNC-000002`
-  Ele só vê os próprios incidentes e a própria imagem (somente leitura). Os outros dados da tela do front ainda não têm tela própria para ele.
+  Ele só vê os próprios incidentes e a própria imagem (somente leitura). O front (`visao-do-porto-evolucao`, a partir do commit 74fc4c3) já aceita o papel
+  e o trata como somente leitura, sem buscar dados de outros trabalhadores. Ainda não há tela "meus incidentes" própria: ele usa a visão geral,
+  filtrada pelo servidor (a lateral com setores e câmeras continua visível; decisão de produto pendente).
 - **Operador:** como antes.
 
 ## 5. Parar
