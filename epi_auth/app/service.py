@@ -11,6 +11,7 @@ from app.security import burn_time_like_a_login, hash_password, issue_token, ver
 from app.store import ROLES, User, UserStore
 
 USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,40}$")
+CODE_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")      # código do funcionário e código de setor
 
 
 class AuthError(Exception):
@@ -64,7 +65,8 @@ class AuthService:
             self._failures[key] = (0, now + self._s.lock_seconds) if failed >= self._s.max_failed_logins else (failed, 0.0)
             raise InvalidCredentials("usuário ou senha inválidos")
         self._failures.pop(key, None)
-        token, expires_in = issue_token(self._secret, self._s.issuer, self._s.token_minutes, user.username, user.name, user.role)
+        token, expires_in = issue_token(self._secret, self._s.issuer, self._s.token_minutes, user.username, user.name, user.role,
+                                       user.employee_code, user.sectors)
         return {"access_token": token, "token_type": "bearer", "expires_in": expires_in, "user": user.public()}
 
     # --------------------------------------------------------------- usuários
@@ -72,7 +74,27 @@ class AuthService:
         if len(password or "") < self._s.min_password_length:
             raise InvalidUser(f"a senha precisa ter pelo menos {self._s.min_password_length} caracteres")
 
-    def create_user(self, username: str, name: str, role: str, password: str) -> User:
+    @staticmethod
+    def _scope(role: str, employee_code: Optional[str], sectors) -> tuple[Optional[str], tuple]:
+        """Funcionário precisa do código do cadastro; só ele tem código. Setores são só do supervisor."""
+        code = (employee_code or "").strip() or None
+        secs = tuple(dict.fromkeys(str(x).strip().upper() for x in (sectors or ()) if str(x).strip()))
+        if role == "FUNCIONARIO":
+            if not code or not CODE_RE.match(code):
+                raise InvalidUser("o funcionário precisa do código do cadastro (ex.: FUNC-000002)")
+            if secs:
+                raise InvalidUser("setores são só do supervisor")
+        else:
+            if code:
+                raise InvalidUser("o código de funcionário só vale para o perfil FUNCIONARIO")
+            if secs and role != "SUPERVISOR":
+                raise InvalidUser("setores são só do supervisor")
+        if any(not CODE_RE.match(x) for x in secs):
+            raise InvalidUser("setor inválido")
+        return code, secs
+
+    def create_user(self, username: str, name: str, role: str, password: str,
+                    employee_code: Optional[str] = None, sectors=()) -> User:
         username = (username or "").strip().lower()
         if not USERNAME_RE.match(username):
             raise InvalidUser("usuário: 3 a 40 caracteres entre letras minúsculas, números, ponto, hífen ou sublinhado")
@@ -82,7 +104,8 @@ class AuthService:
         if role not in ROLES:
             raise InvalidUser(f"perfil inválido; use {list(ROLES)}")
         self._check_password(password)
-        user = User(username, name.strip(), role, hash_password(password))
+        code, secs = self._scope(role, employee_code, sectors)
+        user = User(username, name.strip(), role, hash_password(password), employee_code=code, sectors=secs)
         if not self._store.add(user):
             raise UserExists(username)
         return user
@@ -107,6 +130,15 @@ class AuthService:
             if u.role == "SUPERVISOR" and not any(x.active and x.role == "SUPERVISOR" and x.username != u.username for x in self._store.list()):
                 raise InvalidUser("é preciso manter ao menos um supervisor ativo")
         u.active = active
+        self._store.update(u)
+        return u
+
+    def set_scope(self, username: str, employee_code: Optional[str] = None, sectors=None) -> User:
+        """Troca o código do funcionário e/ou os setores do supervisor (None = não muda)."""
+        u = self._get(username)
+        code, secs = self._scope(u.role, employee_code if employee_code is not None else u.employee_code,
+                                 sectors if sectors is not None else u.sectors)
+        u.employee_code, u.sectors = code, secs
         self._store.update(u)
         return u
 

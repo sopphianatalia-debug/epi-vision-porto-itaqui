@@ -38,9 +38,13 @@ def ev(client, monkeypatch, tmp_path):
     monkeypatch.setattr(s, "jwt_secret", SECRET)
     monkeypatch.setattr(s, "evidence_dir", str(tmp_path / "ev"))
     svc = EvidenceService(s, EvidenceStore(s.evidence_dir, ":memory:"))
+    from app.api.deps import get_workers
+    from tests.conftest import FakeDirectory
     app.dependency_overrides[get_evidence] = lambda: svc
+    app.dependency_overrides[get_workers] = lambda: FakeDirectory()
     yield client, svc
     app.dependency_overrides.pop(get_evidence, None)
+    app.dependency_overrides.pop(get_workers, None)
 
 
 def _inc(client, emp="FUNC-001"):

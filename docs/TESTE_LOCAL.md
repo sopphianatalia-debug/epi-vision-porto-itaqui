@@ -56,6 +56,15 @@ reconhecimento sem confusão, incidente aberto com nome (supervisor) e só códi
 
 Atenção: com o modo real, a biometria de demonstração é recusada (esperado) e o rosto precisa ser cadastrado no passo 3.
 
+## 4c. Quem vê o quê (login por papel)
+
+- **Supervisor:** só os funcionários dos setores dele. Se já existe um supervisor criado antes, cadastre os setores (senão ele não vê nenhum incidente):
+  `cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli set-scope --username ana --sectors PIER_BORDO`
+  (o setor tem que ser o mesmo escrito no cadastro do funcionário, ex.: `PIER_BORDO`; maiúsculas/minúsculas não importam)
+- **Funcionário:** `cd epi_auth && AUTH_DB_PATH=../.local/auth.db python -m app.cli create-user --username joao --name "Voluntario 2" --role FUNCIONARIO --employee-code FUNC-000002`
+  Ele só vê os próprios incidentes e a própria imagem (somente leitura). Os outros dados da tela do front ainda não têm tela própria para ele.
+- **Operador:** como antes.
+
 ## 5. Parar
 Ctrl+C no terminal do `start_demo.py`. As imagens de teste ficam em `.local/evidencias/` (apague quando quiser).
 

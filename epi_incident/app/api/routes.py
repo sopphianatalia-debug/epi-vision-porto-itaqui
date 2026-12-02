@@ -5,7 +5,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth import current_user, machine_only
-from app.api.deps import get_service
+from app.access import can_see
+from app.api.deps import get_service, get_workers
 from app.api.schemas import (
     CreateIncidentResponse,
     EvaluationResultItem,
@@ -16,6 +17,7 @@ from app.api.schemas import (
 )
 from app.domain.enums import Action
 from app.observability.metrics import metrics
+from app.workers import WorkerDirectory
 from app.service import (
     IncidentAlreadyResolved,
     IncidentNotFound,
@@ -46,23 +48,28 @@ def create_incident(body: ViolationIn, response: Response, svc: IncidentService 
     return {**incident.to_dict(svc.now()), "action": action.value}
 
 
-@router.get("/incidents", response_model=list[IncidentOut], tags=["incidents"], dependencies=[Depends(current_user)])
+@router.get("/incidents", response_model=list[IncidentOut], tags=["incidents"])
 def list_incidents(
     employee_id: Optional[str] = None,
     status: Optional[str] = None,
     severity: Optional[str] = None,
     ppe_type: Optional[str] = None,
     svc: IncidentService = Depends(get_service),
+    user: Optional[dict] = Depends(current_user),
+    directory: WorkerDirectory = Depends(get_workers),
 ):
+    if user is not None and user["role"] == "FUNCIONARIO":
+        employee_id = user["employee_code"]          # só os próprios, não importa o filtro pedido
     now = svc.now()
-    return [i.to_dict(now) for i in svc.list(
-        employee_id=employee_id, status=status, severity=severity, ppe_type=ppe_type)]
+    found = svc.list(employee_id=employee_id, status=status, severity=severity, ppe_type=ppe_type)
+    return [i.to_dict(now) for i in found if can_see(user, i, directory)]
 
 
-@router.get("/incidents/{incident_id}", response_model=IncidentOut, tags=["incidents"], dependencies=[Depends(current_user)])
-def get_incident(incident_id: str, svc: IncidentService = Depends(get_service)):
+@router.get("/incidents/{incident_id}", response_model=IncidentOut, tags=["incidents"])
+def get_incident(incident_id: str, svc: IncidentService = Depends(get_service),
+                 user: Optional[dict] = Depends(current_user), directory: WorkerDirectory = Depends(get_workers)):
     inc = svc.get(incident_id)
-    if inc is None:
+    if inc is None or not can_see(user, inc, directory):      # 404 igual: não revela que existe
         raise HTTPException(status_code=404, detail="Incidente não encontrado.")
     return inc.to_dict(svc.now())
 
@@ -80,7 +87,7 @@ def resolve_incident(incident_id: str, svc: IncidentService = Depends(get_servic
 
 @router.post("/incidents/{incident_id}/review", response_model=IncidentOut, tags=["incidents"])
 def review_incident(incident_id: str, body: ReviewIn, svc: IncidentService = Depends(get_service),
-                    user: Optional[dict] = Depends(current_user)):
+                    user: Optional[dict] = Depends(current_user), directory: WorkerDirectory = Depends(get_workers)):
     """Parecer humano (CONFIRMED | DISMISSED | INSUFFICIENT_EVIDENCE) com justificativa e revisor.
     Com login (INC_AUTH_MODE=required), só o SUPERVISOR decide; o operador acompanha (leitura).
     Não altera OPEN/RESOLVED nem a conformidade, que continua sendo decidida pelo Rules Engine."""
@@ -88,6 +95,9 @@ def review_incident(incident_id: str, body: ReviewIn, svc: IncidentService = Dep
     if user is not None:
         if user["role"] != "SUPERVISOR":
             raise HTTPException(status_code=403, detail="Somente o supervisor decide a revisão; o operador acompanha.")
+        target = svc.get(incident_id)
+        if target is not None and not can_see(user, target, directory):     # fora dos setores dele
+            raise HTTPException(status_code=404, detail="Incidente não encontrado.")
         reviewer, role, verified = user["username"], user["role"], True
     else:
         reviewer, role, verified = body.reviewer or "", None, False

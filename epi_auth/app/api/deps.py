@@ -50,7 +50,8 @@ def current_user(authorization: Optional[str] = Header(default=None), svc: AuthS
     user = svc.get_user(claims["sub"])
     if user is None or not user.active:
         raise HTTPException(status_code=401, detail="Usuário desativado ou inexistente.")
-    return {"username": user.username, "name": user.name, "role": user.role}
+    return {"username": user.username, "name": user.name, "role": user.role,
+            "employee_code": user.employee_code, "sectors": list(user.sectors)}
 
 
 def supervisor_only(user: dict = Depends(current_user)) -> dict:

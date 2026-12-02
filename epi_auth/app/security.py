@@ -40,11 +40,16 @@ def burn_time_like_a_login() -> None:
     verify_password("x", _DUMMY_HASH)
 
 
-def issue_token(secret: str, issuer: str, minutes: int, username: str, name: str, role: str) -> tuple[str, int]:
+def issue_token(secret: str, issuer: str, minutes: int, username: str, name: str, role: str,
+                employee_code: Optional[str] = None, sectors: tuple = ()) -> tuple[str, int]:
     now = int(time.time())
     exp = now + minutes * 60
-    token = jwt.encode({"sub": username, "name": name, "role": role, "iss": issuer, "iat": now, "exp": exp},
-                       secret, algorithm="HS256")
+    claims = {"sub": username, "name": name, "role": role, "iss": issuer, "iat": now, "exp": exp}
+    if employee_code:
+        claims["employee_code"] = employee_code
+    if sectors:
+        claims["sectors"] = list(sectors)
+    token = jwt.encode(claims, secret, algorithm="HS256")
     return token, minutes * 60
 
 

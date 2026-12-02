@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
+import time
 
 
 class DirectoryDisabled(Exception):
@@ -32,11 +33,14 @@ _FIELDS = ("employee_code", "name", "role_title", "sector", "status")
 
 
 class WorkerDirectory:
-    def __init__(self, identity_url: str, secret: Optional[str], timeout: float = 2.0, opener=None) -> None:
+    def __init__(self, identity_url: str, secret: Optional[str], timeout: float = 2.0, opener=None,
+                 clock=time.monotonic, sector_ttl: float = 60.0, miss_ttl: float = 5.0) -> None:
         self.base = (identity_url or "").rstrip("/")
         self.secret = secret or os.environ.get("EPI_JWT_SECRET")
         self.timeout = timeout
         self._open = opener or urllib.request.urlopen
+        self._clock, self._sector_ttl, self._miss_ttl = clock, sector_ttl, miss_ttl
+        self._sectors: dict[str, tuple[Optional[str], float]] = {}
 
     def _token(self) -> str:
         now = datetime.now(timezone.utc)
@@ -61,3 +65,17 @@ class WorkerDirectory:
             raise DirectoryUnavailable("Cadastro indisponível.") from exc
         # Só o necessário para o supervisor: nada de biometria, status biométrico ou datas.
         return {k: data.get(k) for k in _FIELDS}
+
+    def sector_of(self, employee_code: str) -> Optional[str]:
+        """Setor cadastrado do funcionário, com cache curto. Qualquer falha devolve None (quem pergunta nega acesso)."""
+        now = self._clock()
+        hit = self._sectors.get(employee_code)
+        if hit is not None and hit[1] > now:
+            return hit[0]
+        try:
+            sector = self.lookup(employee_code).get("sector")
+            self._sectors[employee_code] = (sector, now + self._sector_ttl)
+            return sector
+        except (DirectoryDisabled, DirectoryUnavailable, WorkerNotFound):
+            self._sectors[employee_code] = (None, now + self._miss_ttl)
+            return None

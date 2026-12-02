@@ -11,9 +11,17 @@ from tests.integration.test_api import _body
 SECRET = "segredo-de-teste-com-mais-de-16-caracteres"
 
 
-def tok(username="ana", role="SUPERVISOR", name="Ana Lima", secret=SECRET, exp=3600, iss="epi-auth"):
+def tok(username="ana", role="SUPERVISOR", name="Ana Lima", secret=SECRET, exp=3600, iss="epi-auth",
+        sectors=None, employee_code=None):
     now = int(time.time())
-    t = jwt.encode({"sub": username, "name": name, "role": role, "iss": iss, "iat": now, "exp": now + exp}, secret, algorithm="HS256")
+    claims = {"sub": username, "name": name, "role": role, "iss": iss, "iat": now, "exp": now + exp}
+    if sectors is None and role == "SUPERVISOR":
+        sectors = ["CAIS_2"]                      # setor padrão dos testes (FakeDirectory)
+    if sectors:
+        claims["sectors"] = sectors
+    if employee_code:
+        claims["employee_code"] = employee_code
+    t = jwt.encode(claims, secret, algorithm="HS256")
     return {"Authorization": f"Bearer {t}"}
 
 
@@ -22,7 +30,12 @@ def secured(client, monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "auth_mode", "required")
     monkeypatch.setattr(s, "jwt_secret", SECRET)
-    return client
+    from app.api.deps import get_workers
+    from app.main import app
+    from tests.conftest import FakeDirectory
+    app.dependency_overrides[get_workers] = lambda: FakeDirectory()
+    yield client
+    app.dependency_overrides.pop(get_workers, None)
 
 
 def _open(client, emp):

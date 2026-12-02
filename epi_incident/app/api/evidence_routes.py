@@ -8,11 +8,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_evidence, get_service
+from app.access import can_see
+from app.api.deps import get_evidence, get_service, get_workers
 from app.auth import current_user, machine_only
 from app.evidence import (EvidenceDisabled, EvidenceForbidden, EvidenceGone, EvidenceNotFound,
                           EvidenceService, InvalidEvidence)
 from app.service import IncidentService
+from app.workers import WorkerDirectory
 
 router = APIRouter(tags=["evidence"])
 
@@ -26,6 +28,14 @@ class EvidenceIn(BaseModel):
 def _incident(svc: IncidentService, incident_id: str):
     inc = svc.get(incident_id)
     if inc is None:
+        raise HTTPException(status_code=404, detail="Incidente não encontrado.")
+    return inc
+
+
+def _scoped(svc: IncidentService, directory: WorkerDirectory, incident_id: str, user: Optional[dict]):
+    """Incidente que o usuário pode ver; senão 404 (não revela que existe)."""
+    inc = _incident(svc, incident_id)
+    if not can_see(user, inc, directory):
         raise HTTPException(status_code=404, detail="Incidente não encontrado.")
     return inc
 
@@ -72,8 +82,9 @@ def upload(incident_id: str, body: EvidenceIn, svc: IncidentService = Depends(ge
 
 @router.get("/incidents/{incident_id}/evidence")
 def list_evidence(incident_id: str, svc: IncidentService = Depends(get_service),
-                  ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user)):
-    inc = _incident(svc, incident_id)
+                  ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user),
+                  directory: WorkerDirectory = Depends(get_workers)):
+    inc = _scoped(svc, directory, incident_id, user)
     try:
         return ev.list(inc, _user(user))
     except (EvidenceDisabled, EvidenceForbidden) as exc:
@@ -82,8 +93,9 @@ def list_evidence(incident_id: str, svc: IncidentService = Depends(get_service),
 
 @router.get("/incidents/{incident_id}/evidence/{evidence_id}/image")
 def image(incident_id: str, evidence_id: str, svc: IncidentService = Depends(get_service),
-          ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user)):
-    inc = _incident(svc, incident_id)
+          ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user),
+          directory: WorkerDirectory = Depends(get_workers)):
+    inc = _scoped(svc, directory, incident_id, user)
     try:
         data, mime = ev.image(inc, evidence_id, _user(user), svc.now())
     except (EvidenceDisabled, EvidenceForbidden, EvidenceNotFound, EvidenceGone) as exc:
@@ -94,11 +106,13 @@ def image(incident_id: str, evidence_id: str, svc: IncidentService = Depends(get
 
 @router.delete("/incidents/{incident_id}/evidence/{evidence_id}", status_code=204)
 def delete(incident_id: str, evidence_id: str, svc: IncidentService = Depends(get_service),
-           ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user)):
+           ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user),
+           directory: WorkerDirectory = Depends(get_workers)):
     """Supervisor apaga a imagem antes do prazo (ex.: pedido do titular, LGPD)."""
-    inc = _incident(svc, incident_id)
+    sup = _supervisor(user)
+    inc = _scoped(svc, directory, incident_id, user)
     try:
-        ev.delete(inc, evidence_id, _supervisor(user), svc.now())
+        ev.delete(inc, evidence_id, sup, svc.now())
     except (EvidenceDisabled, EvidenceNotFound, EvidenceGone) as exc:
         raise _map(exc)
     return Response(status_code=204)
@@ -106,9 +120,10 @@ def delete(incident_id: str, evidence_id: str, svc: IncidentService = Depends(ge
 
 @router.get("/incidents/{incident_id}/evidence-access-log")
 def access_log(incident_id: str, svc: IncidentService = Depends(get_service),
-               ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user)):
+               ev: EvidenceService = Depends(get_evidence), user: Optional[dict] = Depends(current_user),
+               directory: WorkerDirectory = Depends(get_workers)):
     _supervisor(user)
-    _incident(svc, incident_id)
+    _scoped(svc, directory, incident_id, user)
     try:
         return ev.access_log(incident_id)
     except EvidenceDisabled as exc:

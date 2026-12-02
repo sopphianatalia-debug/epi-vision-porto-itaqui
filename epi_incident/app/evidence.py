@@ -253,6 +253,8 @@ class EvidenceService:
     def can_view(user: dict, incident: Incident) -> bool:
         if user["role"] == "SUPERVISOR":
             return True
+        if user["role"] == "FUNCIONARIO":             # a própria evidência, só leitura, enquanto houver retenção
+            return bool(user.get("employee_code")) and user.get("employee_code") == incident.employee_id
         return incident.review_status == "PENDING"
 
     # ---- operações -----------------------------------------------------------------------------

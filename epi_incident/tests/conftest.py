@@ -45,3 +45,20 @@ def evaluation(employee="FUNC-001", status="NON_COMPLIANT", rule="RULE-1",
 @pytest.fixture
 def client():
     return TestClient(app)
+
+
+class FakeDirectory:
+    """Cadastro de mentira: `sectors` = {código: setor}; quem não está nele cai em `default` (None = desconhecido)."""
+
+    def __init__(self, sectors=None, default="CAIS_2"):
+        self.sectors, self.default = dict(sectors or {}), default
+
+    def sector_of(self, code):
+        return self.sectors.get(code, self.default)
+
+    def lookup(self, code):
+        from app.workers import WorkerNotFound
+        sector = self.sector_of(code)
+        if sector is None:
+            raise WorkerNotFound(code)
+        return {"employee_code": code, "name": f"Nome de {code}", "role_title": "Operador", "sector": sector, "status": "ACTIVE"}

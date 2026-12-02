@@ -19,9 +19,14 @@ def verify_token(token: str) -> Optional[dict]:
                        options={"require": ["exp", "iat", "sub", "role", "iss"]})
     except jwt.PyJWTError:
         return None
-    if c.get("role") not in ("OPERADOR", "SUPERVISOR"):
+    if c.get("role") not in ("OPERADOR", "SUPERVISOR", "FUNCIONARIO"):
         return None
-    return {"username": c["sub"], "name": c.get("name") or c["sub"], "role": c["role"]}
+    code = c.get("employee_code") or None
+    if c["role"] == "FUNCIONARIO" and not code:
+        return None                                   # funcionário sem código não tem o que ver
+    sectors = [str(x) for x in c.get("sectors") or [] if isinstance(x, str)]
+    return {"username": c["sub"], "name": c.get("name") or c["sub"], "role": c["role"],
+            "employee_code": code, "sectors": sectors}
 
 
 def current_user(authorization: Optional[str] = Header(default=None)) -> Optional[dict]:

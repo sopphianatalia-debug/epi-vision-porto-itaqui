@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -19,6 +21,13 @@ class UserIn(BaseModel):
     name: str
     role: str
     password: str
+    employee_code: Optional[str] = None      # FUNCIONARIO
+    sectors: list[str] = []                  # SUPERVISOR
+
+
+class ScopeIn(BaseModel):
+    employee_code: Optional[str] = None
+    sectors: Optional[list[str]] = None
 
 
 class ActiveIn(BaseModel):
@@ -57,7 +66,8 @@ def list_users(_: dict = Depends(supervisor_only), svc: AuthService = Depends(ge
 @router.post("/users", status_code=201, tags=["users"])
 def create_user(body: UserIn, _: dict = Depends(supervisor_only), svc: AuthService = Depends(get_service)):
     try:
-        return svc.create_user(body.username, body.name, body.role, body.password).public()
+        return svc.create_user(body.username, body.name, body.role, body.password,
+                               body.employee_code, body.sectors).public()
     except InvalidUser as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except UserExists:
@@ -78,6 +88,16 @@ def set_active(username: str, body: ActiveIn, acting: dict = Depends(supervisor_
 def reset_password(username: str, body: PasswordIn, _: dict = Depends(supervisor_only), svc: AuthService = Depends(get_service)):
     try:
         return svc.reset_password(username, body.password).public()
+    except UserNotFound:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    except InvalidUser as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.patch("/users/{username}/scope", tags=["users"])
+def set_scope(username: str, body: ScopeIn, _: dict = Depends(supervisor_only), svc: AuthService = Depends(get_service)):
+    try:
+        return svc.set_scope(username, body.employee_code, body.sectors).public()
     except UserNotFound:
         raise HTTPException(status_code=404, detail="Usuário não encontrado.")
     except InvalidUser as exc:

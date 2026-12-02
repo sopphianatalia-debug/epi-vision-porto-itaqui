@@ -12,13 +12,13 @@ import asyncio
 import threading
 from typing import Optional
 
-from typing import Optional
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-
-from app.api.deps import get_hub, get_service
+from app.access import can_see, can_see_employee
+from app.api.deps import get_hub, get_service, get_workers
 from app.auth import verify_token
 from app.config import get_settings
+from app.workers import WorkerDirectory
 
 router = APIRouter()
 
@@ -67,22 +67,30 @@ class WsHub:
 
 
 @router.websocket("/ws/incidents")
-async def incidents_ws(ws: WebSocket, token: Optional[str] = None):
-    """Com INC_AUTH_MODE=required, exige ?token=<JWT do epi_auth> (o navegador não manda cabeçalho no WebSocket)."""
-    if get_settings().auth_mode == "required" and (not token or verify_token(token) is None):
-        await ws.close(code=4401)
-        return
+async def incidents_ws(ws: WebSocket, token: Optional[str] = None,
+                       directory: WorkerDirectory = Depends(get_workers)):
+    """Com INC_AUTH_MODE=required, exige ?token=<JWT do epi_auth> (o navegador não manda cabeçalho no WebSocket).
+    Cada cliente só recebe o que pode ver (mesma regra do REST: funcionário o próprio, supervisor os setores dele)."""
+    user = None
+    if get_settings().auth_mode == "required":
+        user = verify_token(token) if token else None
+        if user is None:
+            await ws.close(code=4401)
+            return
     svc = get_service()
     hub = get_hub()
     await ws.accept()
     sub = hub.subscribe()
     try:
         now = svc.now()
-        await ws.send_json({"type": "SNAPSHOT",
-                            "incidents": [i.to_dict(now) for i in svc.list(status="OPEN")]})
+        visible = await asyncio.to_thread(
+            lambda: [i.to_dict(now) for i in svc.list(status="OPEN") if can_see(user, i, directory)])
+        await ws.send_json({"type": "SNAPSHOT", "incidents": visible})
         while True:
             message = await sub[1].get()
-            await ws.send_json(message)
+            # consulta de setor pode ir ao cadastro (rede): fora do laço de eventos
+            if await asyncio.to_thread(can_see_employee, user, message.get("employee_id"), directory):
+                await ws.send_json(message)
     except WebSocketDisconnect:
         pass
     finally:
