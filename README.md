@@ -48,6 +48,8 @@ cd epi_tracker/frontend && python3 -m http.server 8020        # terminal 2
 ```
 Abra http://127.0.0.1:8020/index.html#cameras
 
+**Outra pessoa quer testar em outro computador?** Siga o passo a passo em [docs/RODAR_EM_OUTRA_MAQUINA.md](docs/RODAR_EM_OUTRA_MAQUINA.md).
+
 **Com webcam e modelo YOLO:** veja `epi_integration/docs/GUIA_DEMO_WEBCAM.md`.
 O modelo (`best.pt`) não está no repositório; veja [docs/MODELO.md](docs/MODELO.md).
 
