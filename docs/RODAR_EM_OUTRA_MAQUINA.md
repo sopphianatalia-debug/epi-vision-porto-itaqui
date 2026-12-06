@@ -11,9 +11,9 @@ Guia para uma segunda pessoa (colega do grupo, professor, avaliador) rodar a **d
 - **macOS ou Linux** (testado só em macOS). Windows não foi testado.
 - **Git**, **Python 3** (o README pede 3.12; no Mac da Sophia rodou com 3.14) e **Node.js** recente (para o front).
 - **Webcam** (opcional: dá para usar um vídeo `.mp4` ou o modo simulado).
-- **O arquivo do modelo (`.pt`)**: ele **não está no repositório** (`*.pt` está no `.gitignore`). Peça à Sophia o `best.pt` do projeto.
+- **O arquivo do modelo (`.pt`)**: o que o sistema usa é o **`best.pt`** (modelo original, 10 classes, testado de ponta a ponta). Peça à Sophia (veja `docs/MODELO.md` para saber onde ele está).
   Sem ele, use o modo simulado (`--mock`, passo 4A).
-  Não use o `best_cores_gb.pt`: é um experimento (reprovou o teste de luvas) e não faz parte do sistema.
+  O `best_cores.pt` (coletes de outras cores) é um candidato ainda não adotado; o `best_cores_gb.pt` (luvas e botas) é experimental e reprovou o teste de luvas: **não use**.
 - Espaço e tempo: a instalação baixa bibliotecas pesadas (YOLO/PyTorch). Na primeira vez pode levar vários minutos.
 
 ## 1. Baixar os dois repositórios (da Sophia)
